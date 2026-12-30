@@ -165,6 +165,12 @@ endfunction
 
 
 "
+" Count characters, ignoring composing marks, even on Vim versions without charcol().
+function s:CharColumn(pos)
+    return strchars(strpart(getline(a:pos), 0, col(a:pos) - 1), 1) + 1
+endfunction
+
+"
 " If in normal mode, moves the character under the cursor.
 " If in blockwise visual mode, moves the selected rectangular area.
 " Goes right if (distance > 0) and left if (distance < 0).
@@ -175,7 +181,7 @@ function s:MoveHorizontally(corner_start, corner_end, distance)
         return 0
     endif
 
-    let l:cols = [col(a:corner_start), col(a:corner_end)]
+    let l:cols = [s:CharColumn(a:corner_start), s:CharColumn(a:corner_end)]
     let l:first = min(l:cols)
     let l:last  = max(l:cols)
     let l:width = l:last - l:first + 1
@@ -183,7 +189,7 @@ function s:MoveHorizontally(corner_start, corner_end, distance)
     let l:before = max([1, l:first + a:distance])
     if a:distance > 0 && !g:move_past_end_of_line
         let l:lines = getline(a:corner_start, a:corner_end)
-        let l:shortest = min(map(l:lines, 'strwidth(v:val)'))
+        let l:shortest = min(map(l:lines, 'strchars(v:val, 1)'))
         if l:last < l:shortest
             let l:before = min([l:before, l:shortest - l:width + 1])
         else
@@ -204,15 +210,19 @@ function s:MoveHorizontally(corner_start, corner_end, distance)
     normal! ""x
 
     let l:old_virtualedit = &virtualedit
-    if l:before >= col('$')
+    " Convert the destination to a byte column after cutting the selection.
+    let l:length = strchars(getline('.'), 1)
+    if l:before > l:length
+        let l:col = col('$') + l:before - l:length - 1
         let &virtualedit = 'all'
     else
+        let l:col = byteidx(getline('.'), l:before - 1) + 1
         " Because of a Vim <= 8.2 bug, we must disable virtualedit in this case.
         " See https://github.com/vim/vim/pull/6430
         let &virtualedit = ''
     endif
 
-    call cursor(line('.'), l:before)
+    call cursor(line('.'), l:col)
     normal! ""P
 
     let &virtualedit = l:old_virtualedit
